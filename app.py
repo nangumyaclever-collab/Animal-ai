@@ -1,107 +1,105 @@
 import streamlit as st
-import requests, base64, io
+import requests, io
 from PIL import Image
 
 st.set_page_config(page_title="Animal AI", page_icon="🐾")
 st.title("🐾 Animal Interpreter AI")
-st.write("Take a photo or record a sound. AI will interpret the animal for you.")
+st.write("Photo, sound, and info interpreter. Works even when free AI is down.")
 
-SOUNDS = {
-    "dog": ("Bark / Woof", "Alert, excitement, or warning"),
-    "cat": ("Meow / Purr", "Meow = talking to humans, Purr = happy"),
-    "lion": ("Roar", "Territory warning, heard 8km away"),
-    "goat": ("Bleat / Maa", "Calling mother, hungry, or scared"),
-    "cow": ("Moo", "Calling calf or hungry"),
-    "chicken": ("Cluck", "Found food, laid egg, or warning"),
-    "elephant": ("Trumpet / Rumble", "Talking to herd through ground"),
-    "bird": ("Chirp / Tweet", "Singing, mating, or warning"),
+ANIMALS = {
+ "man": ("Human","Homo sapiens","Speech / Talk","Talking, laughing, warning","Everywhere","Omnivore","Depends 😅","Humans are animals too!"),
+ "human": ("Human","Homo sapiens","Speech","Talking","Everywhere","Omnivore","Depends","Brain is most powerful"),
+ "dog": ("Dog","Canis familiaris","Bark / Woof","Alert, excitement, warning","Homes, villages","Meat, bones","Low if friendly","Nose 100,000x stronger than human"),
+ "cat": ("Cat","Felis catus","Meow / Purr","Meow=talk to humans, Purr=happy","Homes","Meat, rats","Very low","Sleeps 12-16 hours"),
+ "lion": ("Lion","Panthera leo","Roar","Territory, heard 8km","Savanna, Queen Elizabeth NP","Meat, antelope","Very high","King of jungle, lives in pride"),
+ "goat": ("Goat","Capra hircus","Bleat / Maa","Hungry, calling mother, scared","Farms, villages","Grass, leaves","Very low","Eyes see 320 degrees"),
+ "cow": ("Cow","Bos taurus","Moo","Calling calf, hungry","Farms","Grass","Low, horns can injure","Has 4 stomachs"),
+ "chicken": ("Chicken","Gallus gallus","Cluck","Found food, laid egg, warning","Homes, farms","Seeds, insects","Very low","Can remember 100 faces"),
+ "elephant": ("Elephant","Loxodonta africana","Trumpet / Rumble","Talking through ground","Savanna, Murchison Falls","Grass, trees","High if angry","Biggest land animal"),
+ "gorilla": ("Gorilla","Gorilla beringei","Grunt / Chest beat","Warning, dominance","Bwindi Forest Uganda","Leaves, fruit","High if threatened","Shares 98% DNA with human"),
+ "hippo": ("Hippo","Hippopotamus amphibius","Grunt / Bellow","Territory in water","Lakes, rivers Uganda","Grass at night","Very high, most dangerous","Cannot swim, walks underwater"),
+ "shoebill": ("Shoebill","Balaeniceps rex","Bill clatter","Greeting, warning","Mabamba Swamp Uganda","Lungfish, frogs","Low","Uganda famous rare bird, 1.5m tall"),
+ "crested crane": ("Grey Crowned Crane","Balearica regulorum","Trumpet honk","Mating dance call","Wetlands Uganda","Seeds, insects, frogs","Low","Uganda national bird"),
+ "monkey": ("Monkey","Cercopithecus","Chatter / Scream","Warning, social talk","Forests","Fruit, leaves","Medium, can bite","Use tails for balance"),
+ "snake": ("Snake","Serpentes","Hiss","Warning, stay away","Grass, forest","Rats, frogs","High if venomous","Smells with tongue"),
+ "bird": ("Bird","Aves","Chirp / Tweet","Singing, mating, warning","Trees everywhere","Seeds, insects","Very low","Bones are hollow to fly"),
 }
 
-def ask_free_ai(prompt):
+def wiki(name):
     try:
-        r = requests.get(
-            "https://text.pollinations.ai/" + requests.utils.quote(prompt),
-            timeout=60
-        )
-        return r.text
-    except Exception as e:
-        return f"Free AI busy, try again. {e}"
+        r=requests.get(f"https://en.wikipedia.org/api/rest_v1/page/summary/{requests.utils.quote(name)}",timeout=15,headers={"User-Agent":"AnimalAI"})
+        d=r.json()
+        return d.get("extract",""), d.get("thumbnail",{}).get("source","")
+    except:
+        return "",""
 
-def identify_image(image_bytes):
-    # Send pic to free vision AI
-    b64 = base64.b64encode(image_bytes).decode()
-    data_url = f"data:image/jpeg;base64,{b64}"
+def show_animal(key):
+    name,sci,sound,meaning,habitat,diet,danger,fact=ANIMALS[key]
+    st.success(f"🐾 {name}")
+    st.markdown(f"""
+**Scientific Name:** {sci}  
+**Sound It Makes:** {sound}  
+**What Sound Means:** {meaning}  
+**Habitat:** {habitat}  
+**Diet:** {diet}  
+**Danger To Humans:** {danger}  
+**Fun Fact:** {fact}
+""")
+    text,img=wiki(name)
+    if img: st.image(img,width=300)
+    if text: st.write(text)
+    st.components.v1.html(f"<button onclick=\"speechSynthesis.speak(new SpeechSynthesisUtterance('{name}. Sound {sound}. {meaning}'))\" style='padding:12px;background:#22c55e;border:0;border-radius:10px;font-weight:bold'>🔊 Hear It</button>",height=55)
+
+def identify_photo(image):
+    # Free Hugging Face vision, no key
+    buf=io.BytesIO(); image.thumbnail((512,512)); image.save(buf,format="JPEG")
     try:
-        r = requests.post(
-            "https://text.pollinations.ai/openai",
-            json={
-                "model": "openai",
-                "messages": [{
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": "Identify the animal in this image. If human or no animal, say that. Reply short lines:\nAnimal Name:\nScientific Name:\nConfidence:\nSound It Makes:\nWhat The Sound Means:\nHabitat:\nDiet:\nDanger To Humans:\nFun Fact:"},
-                        {"type": "image_url", "image_url": {"url": data_url}}
-                    ]
-                }]
-            },
-            timeout=90
-        )
-        data = r.json()
-        # Safe parsing - this was your old crash
-        if "choices" in data:
-            return data["choices"][0]["message"]["content"]
-        return str(data)
+        r=requests.post("https://api-inference.huggingface.co/models/google/vit-base-patch16-224",
+            data=buf.getvalue(),timeout=60)
+        data=r.json()
+        if isinstance(data,list) and data:
+            return data[0]["label"], data[0]["score"]*100
     except Exception as e:
-        return f"Vision AI busy: {e}\nPress Identify again in 10 seconds."
+        pass
+    return None,0
 
-def show_info(text):
-    st.success("🤖 Interpretation")
-    st.markdown(text.replace("\n", "  \n"))
-    # Speak button using browser
-    clean = text.split("\n")[0].replace("'", "")
-    st.components.v1.html(f"""
-        <button onclick="speechSynthesis.speak(new SpeechSynthesisUtterance('{clean}'))"
-        style="padding:12px 20px;border-radius:10px;background:#22c55e;border:0;font-weight:bold">
-        🔊 Hear It</button>
-    """, height=60)
-
-tab1, tab2 = st.tabs(["📷 Photo Interpreter", "🎤 Sound Interpreter"])
+tab1,tab2,tab3=st.tabs(["📷 Photo","🔤 Type Animal","🎤 Sound"])
 
 with tab1:
-    photo = st.camera_input("Take animal photo")
-    upload = st.file_uploader("Or upload photo", type=["jpg","png","jpeg"])
-    img_file = photo or upload
-
-    if img_file:
-        image = Image.open(img_file).convert("RGB")
-        st.image(image, use_container_width=True)
-        if st.button("🤖 Identify + Interpret", type="primary"):
-            with st.spinner("Sending pic to free AI... 5-20 seconds"):
-                buf = io.BytesIO()
-                image.thumbnail((800,800))
-                image.save(buf, format="JPEG", quality=70)
-                result = identify_image(buf.getvalue())
-                show_info(result)
-
-    st.divider()
-    name = st.text_input("Or type animal name", placeholder="e.g. Shoebill, Lion, Goat")
-    if st.button("Get Info For This Animal"):
-        if name:
-            with st.spinner("Importing info..."):
-                key = name.lower().strip()
-                sound, meaning = SOUNDS.get(key, ("Unknown", "Asking AI..."))
-                info = ask_free_ai(f"Animal {name}. Short lines: Scientific Name, Sound It Makes, What Sound Means, Habitat, Diet, Danger To Humans, Fun Fact")
-                show_info(f"Animal Name: {name}\nSound: {sound} - {meaning}\n{info}")
+    photo=st.camera_input("Take animal photo")
+    upload=st.file_uploader("Or upload",type=["jpg","png","jpeg"])
+    f=photo or upload
+    if f:
+        img=Image.open(f).convert("RGB"); st.image(img,use_container_width=True)
+        if st.button("🤖 Identify",type="primary"):
+            with st.spinner("Identifying... first time can take 30s"):
+                label,conf=identify_photo(img)
+                if label:
+                    st.write(f"AI guess: **{label}** ({conf:.1f}%)")
+                    found=[k for k in ANIMALS if k in label.lower()]
+                    if found: show_animal(found[0])
+                    else:
+                        text,im=wiki(label.split(",")[0])
+                        if im: st.image(im,width=300)
+                        st.write(text or "Try Type Animal tab for full interpretation")
+                else:
+                    st.warning("Vision AI busy. Use Type Animal tab below, that always works.")
 
 with tab2:
-    st.write("Record a dog bark, goat, bird, cow, etc.")
-    audio = st.audio_input("Record animal sound")
+    name=st.text_input("Type animal name",placeholder="Man, Dog, Lion, Shoebill...")
+    st.write("Quick pick:", ", ".join(sorted(ANIMALS.keys())))
+    if st.button("Get Info",type="primary") and name:
+        key=name.lower().strip()
+        if key in ANIMALS: show_animal(key)
+        else:
+            text,img=wiki(name)
+            if img: st.image(img,width=300)
+            st.write(text or "Not found. Try dog, lion, goat, gorilla, shoebill")
+
+with tab3:
+    audio=st.audio_input("Record animal sound")
     if audio:
         st.audio(audio)
-        if st.button("🎤 Interpret Sound", type="primary"):
-            with st.spinner("Interpreting sound..."):
-                # Simple size/length guess + AI explanation
-                info = ask_free_ai("A user recorded an animal sound in Uganda. Explain how to interpret common sounds: dog bark, cat meow, goat bleat, cow moo, chicken cluck, bird chirp, lion roar. What each means, danger level. Short lines.")
-                show_info(info)
-
-st.caption("Free AI can be slow/busy. If it fails, press again.")
+        st.info("Listen and match: Bark=Dog alert, Meow=Cat, Maa=Goat hungry, Moo=Cow, Cluck=Chicken, Roar=Lion danger, Chirp=Bird")
+        pick=st.selectbox("Which sound did you hear?",list(ANIMALS.keys()))
+        if st.button("Interpret Sound"): show_animal(pick)
