@@ -5,7 +5,7 @@ from PIL import Image
 st.set_page_config(page_title="Animal AI", page_icon="🐾")
 st.title("🐾 Animal Interpreter AI")
 st.write("Photo, sound, and info interpreter. Works even when free AI is down.")
-st.caption("👨‍💻 Created by Clever 🇺🇬")
+st.caption("👨‍💻 Created by Mr.programmer256 🇺🇬")
 
 ANIMALS = {
  "man": ("Human","Homo sapiens","Speech / Talk","Talking, laughing, warning","Everywhere","Omnivore","Depends 😅","Humans are animals too!"),
